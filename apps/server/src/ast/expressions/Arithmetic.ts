@@ -1,128 +1,118 @@
-import { Expression } from "../Expression";
-import { Interpreter } from "../../interpreter/Interpreter";
-import { Environment } from "../../interpreter/Environment";
-import { Symbol } from "../../interpreter/Symbol";
-import { Type, TypeInfo } from "../../types/Type";
-import { DotGenerator } from "../../reports/DotGenerator";
-import { arithmeticTable } from "../../utils/TypeUtils";
+import { Expression } from '../Expression';
+import { Interpreter } from '../../interpreter/Interpreter';
+import { Environment } from '../../interpreter/Environment';
+import { Symbol } from '../../interpreter/Symbol';
+import { Type } from '../../types/Type';
+import { DotGenerator } from '../../reports/DotGenerator';
 
 export enum ArithmeticOp {
-    PLUS,
-    MINUS,
-    TIMES,
-    DIV,
-    MOD,
-    POW
+  PLUS = 0,
+  MINUS = 1,
+  TIMES = 2,
+  DIV = 3,
+  MOD = 4,
+  POW = 5
 }
 
 export class Arithmetic extends Expression {
-    constructor(
-        line: number,
-        column: number,
-        private left: Expression,
-        private right: Expression,
-        private operator: ArithmeticOp
-    ) {
-        super(line, column);
-    }
+  private left: Expression;
+  private right: Expression;
+  private operator: ArithmeticOp;
 
-    public evaluate(interpreter: Interpreter, environment: Environment): Symbol {
-        const leftSymbol = this.left.evaluate(interpreter, environment);
-        const rightSymbol = this.right.evaluate(interpreter, environment);
-        
-        const leftType = leftSymbol.type.type;
-        const rightType = rightSymbol.type.type;
+  constructor(
+    line: number,
+    column: number,
+    left: Expression,
+    right: Expression,
+    operator: ArithmeticOp
+  ) {
+    super(line, column);
+    this.left = left;
+    this.right = right;
+    this.operator = operator;
+  }
 
-        const typeMap: { [key: string]: number } = {
-            'entero': 0,
-            'decimal': 1,
-            'booleano': 2,
-            'cadena': 3,
-            'caracter': 4
-        };
+  public evaluate(interpreter: Interpreter, environment: Environment): Symbol {
+    const leftSymbol = this.left.evaluate(interpreter, environment);
+    const rightSymbol = this.right.evaluate(interpreter, environment);
 
-        const leftIndex = typeMap[leftType];
-        const rightIndex = typeMap[rightType];
+    const leftValue = leftSymbol.value;
+    const rightValue = rightSymbol.value;
+    const leftType = leftSymbol.type;
+    const rightType = rightSymbol.type;
 
-        if (arithmeticTable[leftIndex] && 
-            arithmeticTable[leftIndex][rightIndex] !== undefined &&
-            arithmeticTable[leftIndex][rightIndex] !== Type.NULL) {
-            
-            let result: any;
-            const resultType = arithmeticTable[leftIndex][rightIndex];
+    let result: any;
+    let resultType: Type;
 
-            switch (this.operator) {
-                case ArithmeticOp.PLUS:
-                    result = leftSymbol.value + rightSymbol.value;
-                    break;
-                case ArithmeticOp.MINUS:
-                    result = leftSymbol.value - rightSymbol.value;
-                    break;
-                case ArithmeticOp.TIMES:
-                    result = leftSymbol.value * rightSymbol.value;
-                    break;
-                case ArithmeticOp.DIV:
-                    if (rightSymbol.value === 0) {
-                        interpreter.addError(
-                            'Ejecución',
-                            'División por cero.',
-                            this.line,
-                            this.column
-                        );
-                        throw new Error('División por cero.');
-                    }
-                    result = leftSymbol.value / rightSymbol.value;
-                    break;
-                case ArithmeticOp.MOD:
-                    result = leftSymbol.value % rightSymbol.value;
-                    break;
-                case ArithmeticOp.POW:
-                    result = Math.pow(leftSymbol.value, rightSymbol.value);
-                    break;
-                default:
-                    result = 0;
-            }
-
-            const typeInfo: TypeInfo = { type: resultType, isArray: false, dimensions: 0 };
-            return new Symbol('', result, typeInfo, this.line, this.column);
+    switch (this.operator) {
+      case ArithmeticOp.PLUS:
+        if (leftType === Type.CADENA || rightType === Type.CADENA) {
+          result = String(leftValue) + String(rightValue);
+          resultType = Type.CADENA;
         } else {
-            interpreter.addError(
-                'Semántico',
-                `Operación aritmética inválida entre ${leftType} y ${rightType}.`,
-                this.line,
-                this.column
-            );
-            throw new Error('Operación aritmética inválida.');
+          result = Number(leftValue) + Number(rightValue);
+          resultType = (leftType === Type.DECIMAL || rightType === Type.DECIMAL) ? Type.DECIMAL : Type.ENTERO;
         }
+        break;
+
+      case ArithmeticOp.MINUS:
+        result = Number(leftValue) - Number(rightValue);
+        resultType = (leftType === Type.DECIMAL || rightType === Type.DECIMAL) ? Type.DECIMAL : Type.ENTERO;
+        break;
+
+      case ArithmeticOp.TIMES:
+        result = Number(leftValue) * Number(rightValue);
+        resultType = (leftType === Type.DECIMAL || rightType === Type.DECIMAL) ? Type.DECIMAL : Type.ENTERO;
+        break;
+
+      case ArithmeticOp.DIV:
+        if (Number(rightValue) === 0) {
+          interpreter.addError('Ejecución', 'División por cero', this.line, this.column);
+          return new Symbol(0, Type.ENTERO, this.line, this.column, '');
+        }
+        result = Number(leftValue) / Number(rightValue);
+        resultType = Type.DECIMAL;
+        break;
+
+      case ArithmeticOp.MOD:
+        if (Number(rightValue) === 0) {
+          interpreter.addError('Ejecución', 'Módulo por cero', this.line, this.column);
+          return new Symbol(0, Type.ENTERO, this.line, this.column, '');
+        }
+        result = Number(leftValue) % Number(rightValue);
+        resultType = Type.ENTERO;
+        break;
+
+      case ArithmeticOp.POW:
+        result = Math.pow(Number(leftValue), Number(rightValue));
+        resultType = Type.DECIMAL;
+        break;
+
+      default:
+        result = 0;
+        resultType = Type.ENTERO;
+        break;
     }
 
-    private getOperatorSymbol(): string {
-        switch (this.operator) {
-            case ArithmeticOp.PLUS: return '+';
-            case ArithmeticOp.MINUS: return '-';
-            case ArithmeticOp.TIMES: return '*';
-            case ArithmeticOp.DIV: return '/';
-            case ArithmeticOp.MOD: return '%';
-            case ArithmeticOp.POW: return '^';
-            default: return '??';
-        }
+    return new Symbol(result, resultType, this.line, this.column, '');
+  }
+
+  public toDot(dotGenerator: DotGenerator): string {
+    const operators = ['+', '-', '*', '/', '%', '^'];
+    const opStr = operators[this.operator] || '?';
+    
+    const node = dotGenerator.addNode(`Operación\\n${opStr}`);
+    
+    if (this.left && typeof this.left.toDot === 'function') {
+      const leftNode = this.left.toDot(dotGenerator);
+      dotGenerator.addEdge(node, leftNode, 'izq');
     }
-
-    public toDot(dot: DotGenerator, parent?: string): string {
-        const operatorSymbol = this.getOperatorSymbol();
-        // ✅ addNode retorna el ID del nodo creado
-        const nodeId = dot.addNode(`Aritmética\\n${operatorSymbol}`);
-        
-        if (parent) {
-            dot.addEdge(parent, nodeId);
-        }
-
-        // ✅ Conectar hijos
-        const leftId = this.left.toDot(dot);
-        const rightId = this.right.toDot(dot);
-        dot.addEdge(nodeId, leftId);
-        dot.addEdge(nodeId, rightId);
-
-        return nodeId;
+    
+    if (this.right && typeof this.right.toDot === 'function') {
+      const rightNode = this.right.toDot(dotGenerator);
+      dotGenerator.addEdge(node, rightNode, 'der');
     }
+    
+    return node;
+  }
 }

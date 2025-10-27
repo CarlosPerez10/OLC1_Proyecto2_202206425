@@ -195,11 +195,17 @@ lvalue
   ;
 
 print_stmt
-  : KW_IMPRIMIR LPAREN expression RPAREN SEMICOLON { 
+  : KW_IMPRIMIR LPAREN expression RPAREN SEMICOLON
+    { 
       $$ = new Print(@1.first_line, @1.first_column, $3, false); 
     }
-  | KW_IMPRIMIRLN LPAREN expression RPAREN SEMICOLON { 
+  | KW_IMPRIMIRLN LPAREN expression RPAREN SEMICOLON
+    { 
       $$ = new Print(@1.first_line, @1.first_column, $3, true); 
+    }
+  | KW_IMPRIMIRLN LPAREN KW_NL RPAREN SEMICOLON
+    { 
+      $$ = new Print(@1.first_line, @1.first_column, new Literal(@3.first_line, @3.first_column, '\n', Type.CADENA), true); 
     }
   | KW_IMPRIMIR KW_NL expression SEMICOLON { 
       $$ = new Print(@1.first_line, @1.first_column, $3, true); 
@@ -366,9 +372,8 @@ expression
   | LPAREN type RPAREN expression %prec CAST {
       $$ = new Cast(@1.first_line, @1.first_column, $2, $4);
     }
-  | LPAREN expression RPAREN {
-      $$ = $2;
-    }
+  | LPAREN expression RPAREN %prec UMINUS
+    { $$ = $2; }
   | literal {
       $$ = $1;
     }
